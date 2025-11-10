@@ -1,10 +1,9 @@
+.PHONY: all clean rebuild
 
-
-CC = gcc
-CFLAGS = -Wall -Wextra -pthread -O2
+CC := gcc
+CFLAGS := -Wall -Wextra -pthread -O2
 
 TARGET = producer_consumer
-
 SRC = producer_consumer.c
 
 all: $(TARGET)
@@ -16,6 +15,18 @@ run: $(TARGET)
 	./$(TARGET)
 
 clean:
-	rm -f $(TARGET)
+	$(RM) $(TARGET)
 
 rebuild: clean all
+
+
+# To build stuff separately
+# eg: make v6_final
+%: %.c
+	$(CC) $(CFLAGS) $*.c -o $* $(LD_FLAGS)
+
+%.tsan: %.c
+    $(CC) -ggdb -Og -std=gnu17 -fsanitize=undefined,thread $*.c -o $*.tsan $(LD_FLAGS)
+
+clean.%:
+	$(RM) $*
