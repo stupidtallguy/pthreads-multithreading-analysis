@@ -1,3 +1,4 @@
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <pthread.h>
@@ -16,7 +17,11 @@ int out = 0;
 pthread_mutex_t mutex;
 pthread_cond_t not_full;
 pthread_cond_t not_empty;
-volatile int consumers_done = 0;
+
+#ifndef ATOMIC_INT_LOCK_FREE
+#error atomic int is not lock free on this platform
+#endif
+_Atomic int consumers_done = 0;
 
 void* producer(void* arg) {
     int id = *(int*)arg;
@@ -50,7 +55,7 @@ void* consumer(void* arg) {
     int id = *(int*)arg;
     free(arg);
 
-    while (!consumers_done) {
+    while (!atomic_load_explicit(&consumers_done, memory_order_acquire)) {
         pthread_mutex_lock(&mutex);
 
         while (count == 0) {
@@ -98,7 +103,9 @@ int main() {
         pthread_join(producers[i], NULL);
     }
 
-    consumers_done = 1;  // Gracefully stop consumers
+    atomic_store_explicit(&consumers_done,
+                          1,
+                          memory_order_release);  // Gracefully stop consumers
 
     for (int i = 0; i < NUM_CONSUMERS; i++) {
         pthread_join(consumers[i], NULL);
