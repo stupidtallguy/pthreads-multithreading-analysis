@@ -12,6 +12,8 @@
 #define NUM_CONSUMERS 3
 #define ITEMS_TO_PRODUCE 5
 
+#define INC_MOD(var, mod) (var = (var + 1 == (mod)) ? 0 : var + 1) /* cause a cmov is better than imul+sar+sub+movsx */
+
 int buffer[BUFFER_SIZE];
 int count = 0;
 int in = 0;
@@ -40,7 +42,7 @@ void* producer(void* arg) {
         }
 
         buffer[in] = item;
-        in = (in + 1) % BUFFER_SIZE;
+        INC_MOD(in, BUFFER_SIZE);
         count++;
 
         pthread_mutex_unlock(&mutex);
@@ -74,7 +76,7 @@ void* consumer(void* arg) {
         }
 
         int item = buffer[out];
-        out = (out + 1) % BUFFER_SIZE;
+        INC_MOD(out, BUFFER_SIZE);
         count--;
 
         pthread_mutex_unlock(&mutex);
