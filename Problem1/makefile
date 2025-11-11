@@ -26,7 +26,7 @@ rebuild: clean all
 	$(CC) $(CFLAGS) $*.c -o $* $(LD_FLAGS)
 
 %.tsan: %.c
-    $(CC) -ggdb -Og -std=gnu17 -fsanitize=undefined,thread $*.c -o $*.tsan $(LD_FLAGS)
+	$(CC) -ggdb -Og -std=gnu17 -fsanitize=undefined,thread $*.c -o $*.tsan $(LD_FLAGS)
 
 clean.%:
 	$(RM) $*
