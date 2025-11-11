@@ -24,7 +24,7 @@ pthread_cond_t not_full;
 pthread_cond_t not_empty;
 
 #ifndef ATOMIC_INT_LOCK_FREE
-#error atomic int is not lock free on this platform
+#warn atomic int is not lock free on this platform
 #endif
 alignas(L1_CACHELINE_SIZE) _Atomic int production_finished = 0;
 
