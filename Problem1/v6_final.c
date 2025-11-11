@@ -1,8 +1,11 @@
+#include <pthread.h>
+#include <stdalign.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <pthread.h>
 #include <unistd.h>
+
+#define L1_CACHELINE_SIZE 64 /* in bytes, set to 128 on ARM */
 
 #define BUFFER_SIZE 5
 #define NUM_PRODUCERS 2
@@ -21,7 +24,7 @@ pthread_cond_t not_empty;
 #ifndef ATOMIC_INT_LOCK_FREE
 #error atomic int is not lock free on this platform
 #endif
-_Atomic int consumers_done = 0;
+alignas(L1_CACHELINE_SIZE) _Atomic int production_finished = 0;
 
 void* producer(void* arg) {
     int id = *(int*)arg;
@@ -55,11 +58,19 @@ void* consumer(void* arg) {
     int id = *(int*)arg;
     free(arg);
 
-    while (!atomic_load_explicit(&consumers_done, memory_order_acquire)) {
+    while (!atomic_load_explicit(&production_finished, memory_order_acquire)) {
         pthread_mutex_lock(&mutex);
 
         while (count == 0) {
-            pthread_cond_wait(&not_empty, &mutex);
+            // Continue going into sleep or exit entirely since no item is going
+            // to be produced anymore, since there are no producers anymore.
+            if (atomic_load_explicit(&production_finished,
+                                     memory_order_acquire)) {
+                pthread_mutex_unlock(&mutex);
+                goto consumption_end; /* or pthread_exit(NULL); */
+            } else {
+                pthread_cond_wait(&not_empty, &mutex);
+            }
         }
 
         int item = buffer[out];
@@ -76,6 +87,7 @@ void* consumer(void* arg) {
         printf("Consumer %d consumed %d\n", id, item);
     }
 
+consumption_end:
     return NULL;
 }
 
@@ -103,9 +115,14 @@ int main() {
         pthread_join(producers[i], NULL);
     }
 
-    atomic_store_explicit(&consumers_done,
-                          1,
-                          memory_order_release);  // Gracefully stop consumers
+    atomic_store_explicit(&production_finished, 1, memory_order_release);  // Set flag stating that no items will be
+                                                                           // produced from now onwards
+    pthread_mutex_lock(&mutex); // Make sure no consumer goes into crit section
+    pthread_cond_broadcast(&not_empty); // Wakeup asleep consumers who have gone into crit section
+                                        // (they havn't locked the mutex since they're in
+                                        // pthread_cond_wait)
+    pthread_mutex_unlock(&mutex); // Unlock to allow consumers to exit pthread_cond_wait, one by
+                                  // one after each calls pthread_mutex_unlock
 
     for (int i = 0; i < NUM_CONSUMERS; i++) {
         pthread_join(consumers[i], NULL);
