@@ -45,8 +45,8 @@ void* producer(void* arg) {
         INC_MOD(in, BUFFER_SIZE);
         count++;
 
+        pthread_cond_signal(&not_empty);  // should be called in crit section
         pthread_mutex_unlock(&mutex);
-        pthread_cond_signal(&not_empty);
 
         unsigned int seed = (unsigned int)(id * 1234567 + time(NULL));
         int r = rand_r(&seed);
@@ -79,8 +79,8 @@ void* consumer(void* arg) {
         INC_MOD(out, BUFFER_SIZE);
         count--;
 
+        pthread_cond_signal(&not_full); // should be called in crit section
         pthread_mutex_unlock(&mutex);
-        pthread_cond_signal(&not_full);
 
         unsigned int seed = (unsigned int)(id * 1234567 + time(NULL));
         int r = rand_r(&seed);
@@ -133,6 +133,8 @@ int main() {
     pthread_mutex_destroy(&mutex);
     pthread_cond_destroy(&not_full);
     pthread_cond_destroy(&not_empty);
+
+    printf("Final count: %i\n", count);
 
     return 0;
 }
